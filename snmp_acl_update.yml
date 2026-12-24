@@ -44,3 +44,22 @@
         name: netconf_batch_push
       when: network_netconf_batch_mode | bool
       tags: [always]
+
+    # Save to startup-config. "modified" saves only when running and startup differ, which also covers the
+    # NETCONF pushes above. It saves every unsaved change on the device, not only the ACL.
+    # Skip with: -e acl_update_save_config=false
+    - name: Save the configuration (IOS/IOS-XE)
+      cisco.ios.ios_config:
+        save_when: modified
+      when:
+        - acl_update_save_config | default(true) | bool
+        - ansible_network_os == 'cisco.ios.ios'
+      tags: [acl, save]
+
+    - name: Save the configuration (NX-OS)
+      cisco.nxos.nxos_config:
+        save_when: modified
+      when:
+        - acl_update_save_config | default(true) | bool
+        - ansible_network_os == 'cisco.nxos.nxos'
+      tags: [acl, save]
