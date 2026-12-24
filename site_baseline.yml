@@ -25,11 +25,29 @@
         - network_netconf_enable_candidate | bool
     - role: cisco_snmp
       tags: [snmp]
-    - role: cisco_aaa
-      tags: [aaa]
+    # - role: cisco_aaa
+    #   tags: [aaa]
     - role: cisco_syslog
       tags: [syslog]
     # Last: sends everything the roles queued when network_netconf_batch_mode is true (no-op otherwise)
     - role: netconf_batch_push
       tags: [always]
       when: network_netconf_batch_mode | bool
+  # Runs after the roles (including the batch push). The SNMP role and the NETCONF pushes do not save on their
+  # own. "modified" saves only when running and startup differ, and saves every unsaved change on the device.
+  tasks:
+    - name: Save the configuration (IOS/IOS-XE)
+      cisco.ios.ios_config:
+        save_when: modified
+      when:
+        - network_save_config | bool
+        - ansible_network_os == 'cisco.ios.ios'
+      tags: [snmp, aaa, syslog, save]
+
+    - name: Save the configuration (NX-OS)
+      cisco.nxos.nxos_config:
+        save_when: modified
+      when:
+        - network_save_config | bool
+        - ansible_network_os == 'cisco.nxos.nxos'
+      tags: [snmp, aaa, syslog, save]

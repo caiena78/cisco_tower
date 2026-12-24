@@ -31,8 +31,8 @@ network_netconf_fallback_on_error: true
 network_netconf_lock_retries: 6
 network_netconf_lock_interval: 5
 network_netconf_clear_lock: true
-# Save running -> startup after NETCONF edits (NX-OS needs one CLI command for this)
-network_save_config: false
+# Save running -> startup after changes. Skip with: -e network_save_config=false
+network_save_config: true
 
 # ---- NetBox (credentials come from env/Vault, no placeholders) ----
 netbox_url: "{{ lookup('env', 'NETBOX_API') }}"
