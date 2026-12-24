@@ -1,0 +1,24 @@
+---
+# The device rejected the merged payload (ansible_failed_result is the netconf_config failure).
+- name: Keep the device error
+  ansible.builtin.set_fact:
+    network_netconf_batch_error: "{{ ansible_failed_result.msg | default('unknown error') }}"
+
+- name: Batch rejected and CLI fallback is off
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }}: NETCONF batch edit-config rejected: {{ network_netconf_batch_error | truncate(400) }}.
+      Contributing roles: {{ network_netconf_batch_merged.parts | join(', ') }}.
+      Most likely: {{ network_netconf_batch_merged.paths | netconf_batch_roles(network_netconf_batch_error) | join(', ') }}.
+      Re-run with network_netconf_batch_dry_run=true to inspect the merged XML, or set
+      network_netconf_batch_cli_fallback=true to apply rejected parts over CLI.
+  when: not (network_netconf_batch_cli_fallback | bool)
+
+- name: Work out which parts the device rejected
+  ansible.builtin.set_fact:
+    network_netconf_batch_bad: "{{ network_netconf_batch_merged.paths | netconf_batch_roles(network_netconf_batch_error) }}"
+
+# Choose the recovery once, here. (A `when` on a block wrapping the retry would be inherited by the recursive
+# push.yml tasks and re-evaluated after the queue changed.)
+- name: Recover from the rejected batch
+  ansible.builtin.include_tasks: "{{ 'isolated.yml' if (network_netconf_batch_bad | length < network_netconf_batch_merged.parts | length) else 'part_by_part.yml' }}"

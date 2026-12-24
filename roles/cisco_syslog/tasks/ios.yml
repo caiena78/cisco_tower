@@ -20,8 +20,37 @@
 
 # IOS-XE with tcp/830 open: NETCONF first. datastore auto = candidate (+ commit) when the device
 # advertises :candidate, otherwise running.
+# Batch mode: queue the same payload for netconf_batch_push instead of sending it.
+- name: Queue syslog for the NETCONF batch
+  when:
+    - network_transport == 'netconf'
+    - network_netconf_batch_mode | default(false) | bool
+  block:
+    - name: Render syslog payload
+      ansible.builtin.set_fact:
+        cisco_syslog_xml: "{{ lookup('ansible.builtin.template', 'netconf/ios_syslog.xml.j2') }}"
+
+    - name: Validate and queue syslog payload
+      ansible.builtin.include_role:
+        name: network_facts
+        tasks_from: batch_queue.yml
+      vars:
+        nb_role: cisco_syslog
+        nb_part: ios
+        nb_feature: syslog
+        nb_xml: "{{ cisco_syslog_xml }}"
+        nb_cli_role: cisco_syslog
+        nb_cli_tasks: ios_cli.yml
+
+    - name: Mark syslog done (queued)
+      ansible.builtin.set_fact:
+        cisco_syslog_done: true
+      when: network_netconf_batch_queued | bool
+
 - name: Configure syslog over NETCONF
-  when: network_transport == 'netconf'
+  when:
+    - network_transport == 'netconf'
+    - not (network_netconf_batch_mode | default(false) | bool)
   block:
     - name: Wait for NETCONF datastore lock
       ansible.builtin.include_role:
@@ -51,8 +80,6 @@
       ansible.builtin.debug:
         msg: "{{ inventory_hostname }}: NETCONF syslog failed ({{ ansible_failed_result.msg | default('') | truncate(150) }}); using CLI"
 
-- name: Configure syslog (IOS CLI)
-  cisco.ios.ios_config:
-    lines: "{{ cisco_syslog_lines }}"
-    save_when: "{{ 'modified' if (network_save_config | bool) else 'never' }}"
+- name: Configure syslog over CLI
+  ansible.builtin.include_tasks: ios_cli.yml
   when: not cisco_syslog_done

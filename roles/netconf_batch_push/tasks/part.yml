@@ -1,0 +1,19 @@
+---
+# One queued part in its own edit-config (used when the batch error cannot be pinned on one part).
+- name: Edit-config one part
+  block:
+    - name: Edit-config {{ nbp_part.role }}/{{ nbp_part.part }}
+      ansible.netcommon.netconf_config:
+        content: "{{ nbp_part.xml }}"
+        datastore: auto
+      no_log: true
+      vars:
+        ansible_connection: ansible.netcommon.netconf
+        ansible_host_key_checking: "{{ network_netconf_host_key_checking }}"
+        ansible_network_os: default
+        ansible_port: "{{ network_netconf_port }}"
+  rescue:
+    - name: Remember the failed part
+      ansible.builtin.set_fact:
+        network_netconf_batch_failed: "{{ network_netconf_batch_failed + [nbp_part.role ~ '/' ~ nbp_part.part] }}"
+        network_netconf_batch_error: "{{ ansible_failed_result.msg | default('unknown error') }}"

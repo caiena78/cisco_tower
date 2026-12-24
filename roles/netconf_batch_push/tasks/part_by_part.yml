@@ -1,0 +1,18 @@
+---
+# The error does not single out a part: push each part on its own, CLI for the ones that fail.
+- name: Reset failed parts
+  ansible.builtin.set_fact:
+    network_netconf_batch_failed: []
+
+- name: Push each part on its own
+  ansible.builtin.include_tasks: part.yml
+  loop: "{{ network_netconf_batch_payloads }}"
+  loop_control:
+    loop_var: nbp_part
+    label: "{{ nbp_part.role }}/{{ nbp_part.part }}"
+
+- name: Apply failed parts over CLI
+  ansible.builtin.include_tasks: cli_fallback.yml
+  vars:
+    nbp_drop: "{{ network_netconf_batch_failed }}"
+  loop: "{{ [1] if network_netconf_batch_failed | length > 0 else [] }}"

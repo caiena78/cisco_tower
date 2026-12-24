@@ -1,0 +1,6 @@
+---
+# CLI path for IOS syslog (uses cisco_syslog_lines built in ios.yml). Also the batch fallback (netconf_batch_push).
+- name: Configure syslog (IOS CLI)
+  cisco.ios.ios_config:
+    lines: "{{ cisco_syslog_lines }}"
+    save_when: "{{ 'modified' if (network_save_config | bool) else 'never' }}"

@@ -1,0 +1,19 @@
+---
+# Apply the listed parts (nbp_drop: ['role/part', ...]) over CLI, then take them out of the queue.
+- name: Run the CLI path of each rejected part
+  ansible.builtin.include_tasks: cli_part.yml
+  loop: "{{ network_netconf_batch_payloads }}"
+  loop_control:
+    loop_var: nbp_part
+    label: "{{ nbp_part.role }}/{{ nbp_part.part }}"
+  when: (nbp_part.role ~ '/' ~ nbp_part.part) in nbp_drop
+
+- name: Remove the CLI-applied parts from the queue
+  ansible.builtin.set_fact:
+    network_netconf_batch_payloads: >-
+      {%- set keep = [] -%}
+      {%- for p in network_netconf_batch_payloads -%}
+      {%- if (p.role ~ '/' ~ p.part) not in nbp_drop -%}{%- set _ = keep.append(p) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ keep }}
+  no_log: true

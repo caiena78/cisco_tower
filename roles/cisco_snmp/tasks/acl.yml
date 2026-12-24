@@ -60,8 +60,37 @@
   ansible.builtin.set_fact:
     cisco_snmp_acl_done: false
 
+# Batch mode: queue the same payload for netconf_batch_push instead of sending it.
+- name: Queue ACL for the NETCONF batch
+  when:
+    - network_transport == 'netconf'
+    - network_netconf_batch_mode | default(false) | bool
+  block:
+    - name: Render ACL payload
+      ansible.builtin.set_fact:
+        cisco_snmp_acl_xml: "{{ lookup('ansible.builtin.template', 'netconf/' ~ cisco_snmp_os ~ '_acl.xml.j2') }}"
+
+    - name: Validate and queue ACL payload
+      ansible.builtin.include_role:
+        name: network_facts
+        tasks_from: batch_queue.yml
+      vars:
+        nb_role: cisco_snmp
+        nb_part: acl
+        nb_feature: acl
+        nb_xml: "{{ cisco_snmp_acl_xml }}"
+        nb_cli_role: cisco_snmp
+        nb_cli_tasks: "acl_{{ cisco_snmp_os }}.yml"
+
+    - name: Mark ACL done (queued)
+      ansible.builtin.set_fact:
+        cisco_snmp_acl_done: true
+      when: network_netconf_batch_queued | bool
+
 - name: Apply ACL over NETCONF
-  when: network_transport == 'netconf'
+  when:
+    - network_transport == 'netconf'
+    - not (network_netconf_batch_mode | default(false) | bool)
   block:
     - name: Wait for NETCONF datastore lock
       ansible.builtin.include_role:

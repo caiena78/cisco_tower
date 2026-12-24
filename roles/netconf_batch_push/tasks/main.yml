@@ -1,0 +1,55 @@
+---
+# NETCONF batch mode: roles queue rendered <config> fragments in network_netconf_batch_payloads
+# (per host); this role merges them into ONE document and sends it in ONE session
+# (one lock, one edit-config, one commit when the device uses the candidate datastore).
+# Run it last in the play. It does nothing unless network_netconf_batch_mode is true and the queue has entries.
+- name: NETCONF batch push
+  when:
+    - network_netconf_batch_mode | default(false) | bool
+    - network_netconf_batch_payloads | default([]) | length > 0
+  block:
+    - name: Merge queued NETCONF payloads
+      ansible.builtin.set_fact:
+        network_netconf_batch_merged: "{{ network_netconf_batch_payloads | netconf_merge }}"
+      no_log: true
+
+    - name: Show what is queued
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: batching {{ network_netconf_batch_merged.parts | join(', ') }} into one edit-config"
+
+    - name: Dry run (write merged XML, do not push)
+      when: network_netconf_batch_dry_run | bool
+      block:
+        - name: Create dry-run directory
+          ansible.builtin.file:
+            path: "{{ network_netconf_batch_dir }}"
+            state: directory
+            mode: "0700"
+          delegate_to: localhost
+          check_mode: false
+          vars:
+            ansible_connection: local
+
+        - name: Write merged XML
+          ansible.builtin.copy:
+            dest: "{{ network_netconf_batch_dir }}/{{ inventory_hostname }}.xml"
+            content: "{{ network_netconf_batch_merged.xml if (network_netconf_batch_show_secrets | bool) else (network_netconf_batch_merged.xml | netconf_redact) }}"
+            mode: "0600"
+          delegate_to: localhost
+          check_mode: false
+          changed_when: false
+          vars:
+            ansible_connection: local
+
+        - name: Show merged XML
+          ansible.builtin.debug:
+            msg: "{{ (network_netconf_batch_merged.xml if (network_netconf_batch_show_secrets | bool) else (network_netconf_batch_merged.xml | netconf_redact)).splitlines() }}"
+
+    - name: Push the merged payload
+      when: not (network_netconf_batch_dry_run | bool)
+      ansible.builtin.include_tasks: push.yml
+
+    - name: Clear the queue
+      ansible.builtin.set_fact:
+        network_netconf_batch_payloads: []
+        network_netconf_batch_merged: {}

@@ -1,0 +1,28 @@
+---
+# Sets network_netconf_candidate: does the device advertise the :candidate capability?
+# Read over NETCONF (ietf-netconf-monitoring). Any failure counts as "not available".
+# nf_cap_wait: true = retry for ~30 s until :candidate shows up (after enabling the feature, which
+# restarts the NETCONF process).
+- name: Read NETCONF capabilities
+  ansible.netcommon.netconf_get:
+    filter: >-
+      <netconf-state xmlns="urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring"><capabilities/></netconf-state>
+    display: xml
+  register: network_netconf_caps
+  until: >-
+    network_netconf_caps is succeeded and
+    (network_netconf_caps.stdout | default('') is search('capability:candidate') or not (nf_cap_wait | default(false) | bool))
+  retries: "{{ 6 if (nf_cap_wait | default(false) | bool) else 0 }}"
+  delay: 5
+  ignore_errors: true
+  changed_when: false
+  vars:
+    ansible_connection: ansible.netcommon.netconf
+    ansible_host_key_checking: "{{ network_netconf_host_key_checking }}"
+    ansible_network_os: default
+    ansible_port: "{{ network_netconf_port }}"
+
+- name: Record candidate datastore support
+  ansible.builtin.set_fact:
+    network_netconf_candidate: >-
+      {{ network_netconf_caps is succeeded and (network_netconf_caps.stdout | default('') is search('capability:candidate')) }}

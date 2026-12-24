@@ -23,8 +23,24 @@
     - role: netbox_network_os
       tags: [always]
   tasks:
+    # Opt-in (prevalidate + enable_candidate): turns on the IOS-XE candidate datastore. Changes the device.
+    - name: Enable the NETCONF candidate datastore
+      ansible.builtin.include_role:
+        name: netconf_candidate_enable
+      when:
+        - network_netconf_batch_prevalidate | bool
+        - network_netconf_enable_candidate | bool
+      tags: [always]
+
     - name: Update management ACL
       ansible.builtin.include_role:
         name: cisco_snmp
         tasks_from: acl.yml
       tags: [acl]
+
+    # Batch mode only: send the queued ACL (no-op otherwise)
+    - name: Push queued NETCONF payloads
+      ansible.builtin.include_role:
+        name: netconf_batch_push
+      when: network_netconf_batch_mode | bool
+      tags: [always]

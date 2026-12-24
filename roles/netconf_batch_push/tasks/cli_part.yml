@@ -1,0 +1,19 @@
+---
+# nbp_part: one queued entry whose NETCONF push was rejected.
+- name: No CLI path for this part
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }}: {{ nbp_part.role }}/{{ nbp_part.part }} was rejected over NETCONF
+      ({{ network_netconf_batch_error | default('') | truncate(200) }}) and has no CLI fallback
+  when: nbp_part.cli_role | default('') | length == 0 or nbp_part.cli_tasks | default('') | length == 0
+
+- name: Report the CLI fallback
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: {{ nbp_part.role }}/{{ nbp_part.part }} rejected by NETCONF
+      ({{ network_netconf_batch_error | default('') | truncate(150) }}); applying it over CLI
+
+- name: Apply {{ nbp_part.role }}/{{ nbp_part.part }} over CLI
+  ansible.builtin.include_role:
+    name: "{{ nbp_part.cli_role }}"
+    tasks_from: "{{ nbp_part.cli_tasks }}"

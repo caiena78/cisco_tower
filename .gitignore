@@ -4,3 +4,4 @@ netbox_inventory.yml
 
 # Contains SNMP passwords: keep local only
 group_vars/platforms_*.yml
+__pycache__/

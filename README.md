@@ -113,6 +113,83 @@ users/communities, TACACS+ and AAA, syslog) is CLI: users' and TACACS+ secrets a
 and cannot be read back, and the YANG paths for syslog/AAA structure still need validating against your
 software versions. See `roles/network_facts/README.md`.
 
+### NETCONF batch mode (opt-in)
+
+Three ways a change reaches an IOS-XE / NX-OS device:
+
+| Mode | How | When |
+|---|---|---|
+| CLI | `network_transport` = `cli` | NETCONF not usable, or `network_transport_preference: cli` |
+| NETCONF per role | each role opens its own session and edit-config | default when `network_transport` = `netconf` |
+| NETCONF batch | roles queue their XML; `netconf_batch_push` sends it all in one session | `network_netconf_batch_mode: true` |
+
+Batch mode avoids datastore lock conflicts caused by several roles opening back-to-back sessions. Variables:
+
+* `network_netconf_batch_mode` (default `false`, `group_vars/all.yml`): roles queue instead of pushing.
+* `network_netconf_batch_payloads` (default `[]`): per-host queue of `{role, part, xml}` entries.
+* `network_netconf_batch_dry_run` (default `false`): write the merged XML to
+  `network_netconf_batch_dir` (default `./netconf_batch/<host>.xml`) and print it, without touching the device.
+  SNMP passwords/keys are masked unless `network_netconf_batch_show_secrets: true`.
+
+Supported today: `cisco_snmp` (core, location, ACL) and `cisco_syslog` (IOS). `netconf_batch_push` runs last in
+`site_baseline.yml` and after the ACL task in `snmp_acl_update.yml`. It merges the fragments into one `<config>`
+(by namespace and YANG list key), takes the lock once, sends one edit-config (candidate + commit when the device
+supports it) and clears the queue. A conflict (two roles setting the same leaf differently, or both carrying
+`nc:operation` on the same element) or a device rejection fails the host and names the contributing roles.
+**CLI fallback on rejection** (`network_netconf_batch_cli_fallback`, default `true`): if the device rejects the
+merged edit-config, the part(s) named in the error (`bad-element`) are applied over CLI by their role's CLI task
+file and the rest is retried as one batch. If the error does not single out a part, each part is pushed on its
+own and the ones that fail go to CLI. With `false` the host fails instead, naming the contributing roles. Each
+queued entry carries its CLI task (`nb_cli_role` / `nb_cli_tasks` in `batch_queue.yml`); a part without one fails
+the host. The CLI parts run when the batch role runs (end of the play), after the roles' other CLI work.
+
+**Pre-validation** (`network_netconf_batch_prevalidate: true`): before a role queues its payload it is checked
+against the device, and a role that fails is **not queued** and uses its CLI path instead:
+1. *Schema check:* `network_facts` reads each YANG path the roles write (filters in
+   `roles/network_facts/vars/main.yml`, `network_netconf_feature_filters`) once per host. A path the device does
+   not know (e.g. `unknown-element` for `Cisco-IOS-XE-snmp` on some 9300 releases) marks that feature unsupported.
+2. *Trial edit:* if the device advertises `:candidate`, the exact payload is edit-config'd into the candidate
+   datastore with `check_mode` and discarded, which also checks the values. A lock held by another session
+   does not count as a rejection (the schema check decides). Without `:candidate`, only step 1 runs.
+
+`network_netconf_enable_candidate: true` (together with prevalidate) runs the `netconf_candidate_enable` role
+right after `network_facts`: if an IOS-XE device lacks `:candidate` it sends `netconf-yang feature
+candidate-datastore` over CLI and waits for NETCONF to return. **This changes the device**: the NETCONF process
+restarts and every later NETCONF push goes to candidate + commit. It is not saved to startup, is skipped under
+`--check`, and is off by default. Test it on one lab device first.
+
+Add batch support to a role by queueing the exact payload it would send, then skipping the direct push:
+
+```yaml
+- name: Queue X for the NETCONF batch
+  when: [network_transport == 'netconf', network_netconf_batch_mode | default(false) | bool]
+  block:
+    - name: Render X payload
+      ansible.builtin.set_fact:
+        myrole_x_xml: "{{ lookup('ansible.builtin.template', 'netconf/x.xml.j2') }}"
+    - name: Validate and queue X payload
+      ansible.builtin.include_role: {name: network_facts, tasks_from: batch_queue.yml}
+      vars: {nb_role: myrole, nb_part: x, nb_feature: snmp, nb_xml: "{{ myrole_x_xml }}",
+             nb_cli_role: myrole, nb_cli_tasks: x_cli.yml}   # nb_secret: true hides errors
+    - name: Mark X done (queued)
+      ansible.builtin.set_fact: {myrole_x_done: true}     # skips the CLI path
+      when: network_netconf_batch_queued | bool
+# ...and add `- not (network_netconf_batch_mode | default(false) | bool)` to the existing push block's `when`.
+# x_cli.yml is the role's CLI path for X (the batch fallback). nb_feature is a key of network_netconf_feature_filters; add the YANG path filter there for a new feature.
+```
+
+Fragments must have `<config>` as root. If the role queues a keyed list whose first child leaf is not in
+`KEY_NAMES` (`roles/netconf_batch_push/filter_plugins/netconf_merge.py`), add that name there.
+
+Dry run: `ansible-playbook site_baseline.yml -l <host> -e network_netconf_batch_mode=true -e network_netconf_batch_dry_run=true`.
+Merge unit tests: `python3 -m pytest roles/netconf_batch_push/tests`.
+
+Lab test plan (same device, restore the same baseline before each run, then diff
+`show running-config | section snmp-server|logging|ip access-list`): run A `-e network_transport_preference=cli`,
+run B default, run C `-e network_netconf_batch_mode=true`. B and C must be identical (A should match too). Then
+rerun C (no changes), run C with `--check --diff` (nothing applied), and check `show netconf-yang sessions` /
+device logs show a single session for the push.
+
 ## NetBox data
 
 * Devices need a **platform**. `netbox_network_os_map` (in `roles/netbox_network_os/defaults/main.yml`) maps

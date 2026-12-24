@@ -1,0 +1,23 @@
+---
+# CLI path for snmp-server location. Also used as the batch fallback (netconf_batch_push).
+- name: Set SNMP location (IOS CLI)
+  cisco.ios.ios_config:
+    lines:
+      - "snmp-server location {{ SNMP_LOCATION }}"
+    before:
+      - "no snmp-server location"
+    match: strict
+    replace: block
+  when: cisco_snmp_os == 'ios'
+  ignore_errors: true
+
+- name: Set SNMP location (NX-OS CLI)
+  cisco.nxos.nxos_config:
+    lines:
+      - "snmp-server location {{ SNMP_LOCATION }}"
+    before:
+      - "no snmp-server location"
+    match: strict
+    replace: block
+  when: cisco_snmp_os == 'nxos'
+  ignore_errors: true

@@ -9,6 +9,13 @@
     - name: Select transport (NETCONF or CLI)
       ansible.builtin.include_tasks: transport.yml
 
+    - name: NETCONF capabilities and YANG path checks (batch pre-validation)
+      ansible.builtin.include_tasks: netconf_features.yml
+      when:
+        - network_transport == 'netconf'
+        - network_netconf_batch_mode | default(false) | bool
+        - network_netconf_batch_prevalidate | default(false) | bool
+
     - name: NetBox site lookup
       ansible.builtin.include_tasks: netbox_site.yml
       when: network_facts_netbox_enabled | bool

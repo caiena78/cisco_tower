@@ -8,3 +8,19 @@ network_netconf_probe_filter:
     <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native"><hostname/></native>
   nxos: |
     <System xmlns="http://cisco.com/ns/yang/cisco-nx-os-device"><name/></System>
+
+# YANG paths each role writes, read (filter only) to check the device knows them before batching.
+# Keys are the nb_feature names the roles pass to batch_queue.yml.
+network_netconf_feature_filters:
+  ios:
+    snmp: |
+      <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native"><snmp-server xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-snmp"/></native>
+    syslog: |
+      <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native"><logging/></native>
+    acl: |
+      <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native"><ip><access-list><standard xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-acl"/></access-list></ip></native>
+  nxos:
+    snmp: |
+      <System xmlns="http://cisco.com/ns/yang/cisco-nx-os-device"><snmp-items/></System>
+    acl: |
+      <System xmlns="http://cisco.com/ns/yang/cisco-nx-os-device"><acl-items/></System>

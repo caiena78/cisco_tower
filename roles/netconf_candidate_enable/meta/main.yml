@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  author: network team
+  description: Turn on the IOS-XE NETCONF candidate datastore (opt-in, used by batch pre-validation)
+  license: MIT
+  min_ansible_version: "2.14"
+dependencies: []

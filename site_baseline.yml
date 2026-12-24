@@ -17,9 +17,19 @@
       tags: [always]
     - role: network_facts
       tags: [always]
+    # Opt-in (prevalidate + enable_candidate): turns on the IOS-XE candidate datastore. Changes the device.
+    - role: netconf_candidate_enable
+      tags: [always]
+      when:
+        - network_netconf_batch_prevalidate | bool
+        - network_netconf_enable_candidate | bool
     - role: cisco_snmp
       tags: [snmp]
     - role: cisco_aaa
       tags: [aaa]
     - role: cisco_syslog
       tags: [syslog]
+    # Last: sends everything the roles queued when network_netconf_batch_mode is true (no-op otherwise)
+    - role: netconf_batch_push
+      tags: [always]
+      when: network_netconf_batch_mode | bool

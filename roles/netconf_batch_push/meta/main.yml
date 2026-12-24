@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  author: network team
+  description: Merge queued NETCONF payloads and push them in one edit-config
+  license: MIT
+  min_ansible_version: "2.14"
+dependencies: []

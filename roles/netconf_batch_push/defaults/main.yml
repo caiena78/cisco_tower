@@ -1,0 +1,10 @@
+---
+# Batch mode switch and queue live in group_vars/all.yml (network_netconf_batch_mode / _payloads).
+# true = merge the queue and write it to <dir>/<host>.xml (secrets masked) without touching the device
+network_netconf_batch_dry_run: false
+network_netconf_batch_dir: "{{ playbook_dir }}/netconf_batch"
+# true = the dry-run file and printed XML keep SNMP passwords/keys (the file is written mode 0600)
+network_netconf_batch_show_secrets: false
+# true = if the device rejects the batch, send the rejected parts' config over CLI (each queued part names its
+# CLI task file) and retry the rest. false = fail the host, naming the contributing roles.
+network_netconf_batch_cli_fallback: true

@@ -8,10 +8,12 @@ cisco_snmp_netbox_enabled: true
 cisco_snmp_ise_enabled: true
 cisco_snmp_acl_debug: false
 
-# IOS/IOS-XE: push snmp-server (location, views, groups, users) over NETCONF. Off by default: current
-# IOS-XE (e.g. Catalyst 9300) rejects the Cisco-IOS-XE-snmp path with unknown-element, so it went
-# to CLI after a failed attempt anyway. The management ACL still uses NETCONF.
-cisco_snmp_netconf_snmp_server: false
+# IOS/IOS-XE: push snmp-server (location, views, groups, users) over NETCONF whenever the device supports
+# it (network_transport == 'netconf'); CLI is used when NETCONF is unavailable or forced with
+# network_transport_preference: cli. Set false to keep the snmp-server config on CLI.
+# Note: some IOS-XE releases (seen on Catalyst 9300) rejected the Cisco-IOS-XE-snmp path with
+# unknown-element. Per-role mode then falls back to CLI; batch mode has no fallback, so the whole batch fails.
+cisco_snmp_netconf_snmp_server: true
 
 # NetBox credentials: from env (NETBOX_API (URL) / NETBOX_TOKEN) unless set in inventory/Vault.
 # No placeholder values, so they can never shadow the real ones.

@@ -10,6 +10,17 @@ ansible_connection: ansible.netcommon.network_cli
 ansible_host_key_checking: false
 network_netconf_host_key_checking: false
 
+# NETCONF batch mode (opt-in): true = roles queue their rendered payload in network_netconf_batch_payloads
+# instead of pushing it; the netconf_batch_push role (last in the play) sends everything in one session.
+network_netconf_batch_mode: true
+network_netconf_batch_payloads: []
+# true = before queueing, each role checks the device knows its YANG path and (with :candidate) does a
+# discarded trial edit; a role that fails the check is not queued and uses CLI instead.
+network_netconf_batch_prevalidate: true
+# true (with prevalidate) = the netconf_candidate_enable role turns on the IOS-XE candidate datastore if it
+# is off. This CHANGES the device (not saved to startup). Off by default.
+network_netconf_enable_candidate: false
+
 # Device login from the environment (see .env). Tower credentials / -e extra vars override these.
 ansible_password: "{{ lookup('ansible.builtin.env', 'DEVICE_PASSWORD') }}"
 ansible_become_password: "{{ lookup('ansible.builtin.env', 'DEVICE_ENABLE_PASSWORD') }}"

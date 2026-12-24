@@ -1,0 +1,12 @@
+---
+# The error names one element (e.g. bad-element snmp-server): apply the parts that contain it over CLI, then
+# retry the rest as one batch.
+- name: Apply rejected parts over CLI
+  ansible.builtin.include_tasks: cli_fallback.yml
+  vars:
+    nbp_drop: "{{ network_netconf_batch_bad }}"
+
+# loop (not when): a `when` here would be inherited by every task of push.yml and re-evaluated as the queue changes
+- name: Retry the remaining parts
+  ansible.builtin.include_tasks: push.yml
+  loop: "{{ [1] if network_netconf_batch_payloads | length > 0 else [] }}"

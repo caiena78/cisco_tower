@@ -4,10 +4,39 @@
   ansible.builtin.set_fact:
     cisco_snmp_location_done: false
 
+# Batch mode: queue the same payload for netconf_batch_push instead of sending it.
+- name: Queue location for the NETCONF batch
+  when:
+    - network_transport == 'netconf'
+    - cisco_snmp_os != 'ios' or cisco_snmp_netconf_snmp_server | bool
+    - network_netconf_batch_mode | default(false) | bool
+  block:
+    - name: Render location payload
+      ansible.builtin.set_fact:
+        cisco_snmp_location_xml: "{{ lookup('ansible.builtin.template', 'netconf/' ~ cisco_snmp_os ~ '_location.xml.j2') }}"
+
+    - name: Validate and queue location payload
+      ansible.builtin.include_role:
+        name: network_facts
+        tasks_from: batch_queue.yml
+      vars:
+        nb_role: cisco_snmp
+        nb_part: location
+        nb_feature: snmp
+        nb_xml: "{{ cisco_snmp_location_xml }}"
+        nb_cli_role: cisco_snmp
+        nb_cli_tasks: location_cli.yml
+
+    - name: Mark location done (queued)
+      ansible.builtin.set_fact:
+        cisco_snmp_location_done: true
+      when: network_netconf_batch_queued | bool
+
 - name: Set location over NETCONF
   when:
     - network_transport == 'netconf'
     - cisco_snmp_os != 'ios' or cisco_snmp_netconf_snmp_server | bool
+    - not (network_netconf_batch_mode | default(false) | bool)
   block:
     - name: Push location (NETCONF)
       ansible.netcommon.netconf_config:
@@ -31,24 +60,6 @@
       ansible.builtin.debug:
         msg: "{{ inventory_hostname }}: NETCONF location failed ({{ ansible_failed_result.msg | default('') | truncate(150) }}); using CLI"
 
-- name: Set SNMP location (IOS CLI)
-  cisco.ios.ios_config:
-    lines:
-      - "snmp-server location {{ SNMP_LOCATION }}"
-    before:
-      - "no snmp-server location"
-    match: strict
-    replace: block
-  when: cisco_snmp_os == 'ios' and not cisco_snmp_location_done
-  ignore_errors: true
-
-- name: Set SNMP location (NX-OS CLI)
-  cisco.nxos.nxos_config:
-    lines:
-      - "snmp-server location {{ SNMP_LOCATION }}"
-    before:
-      - "no snmp-server location"
-    match: strict
-    replace: block
-  when: cisco_snmp_os == 'nxos' and not cisco_snmp_location_done
-  ignore_errors: true
+- name: Set SNMP location over CLI
+  ansible.builtin.include_tasks: location_cli.yml
+  when: not cisco_snmp_location_done

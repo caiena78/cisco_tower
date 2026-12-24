@@ -2,7 +2,37 @@
 # IOS-XE SNMP views/groups/users/hosts in one edit-config.
 # datastore: auto -> candidate (+ commit) when the device advertises :candidate, otherwise running.
 # Users carry operation="replace" so an existing user is recreated, like the CLI delete + add.
+# Batch mode: queue the same payload for netconf_batch_push instead of sending it.
+# The payload is validated first (network_netconf_batch_prevalidate); if that fails nothing is queued and
+# cisco_snmp_core_done stays false, so ios.yml runs the CLI path.
+- name: Queue SNMP core config for the NETCONF batch
+  when: network_netconf_batch_mode | default(false) | bool
+  block:
+    - name: Render SNMP core payload
+      ansible.builtin.set_fact:
+        cisco_snmp_core_xml: "{{ lookup('ansible.builtin.template', 'netconf/ios_snmp.xml.j2') }}"
+      no_log: true
+
+    - name: Validate and queue SNMP core payload
+      ansible.builtin.include_role:
+        name: network_facts
+        tasks_from: batch_queue.yml
+      vars:
+        nb_role: cisco_snmp
+        nb_part: core
+        nb_feature: snmp
+        nb_xml: "{{ cisco_snmp_core_xml }}"
+        nb_secret: true
+        nb_cli_role: cisco_snmp
+        nb_cli_tasks: ios_core_cli.yml
+
+    - name: Mark core done (queued)
+      ansible.builtin.set_fact:
+        cisco_snmp_core_done: true
+      when: network_netconf_batch_queued | bool
+
 - name: Push SNMP core config (NETCONF)
+  when: not (network_netconf_batch_mode | default(false) | bool)
   block:
     - name: Edit-config SNMP views, groups, users, hosts
       ansible.netcommon.netconf_config:

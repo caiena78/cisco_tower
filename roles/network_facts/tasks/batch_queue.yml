@@ -1,0 +1,65 @@
+---
+# Validate one role's NETCONF payload, then append it to the batch queue.
+# Call: include_role {name: network_facts, tasks_from: batch_queue.yml}
+#   vars: nb_role, nb_part, nb_feature (key of network_netconf_feature_filters), nb_xml (rendered <config>),
+#         nb_secret (true = hide device errors, payload has secrets)
+#         nb_cli_role / nb_cli_tasks: the role + task file that applies the same config over CLI. netconf_batch_push
+#         runs it if the device rejects this part of the batch (no fallback given = the host fails instead).
+# Result: network_netconf_batch_queued (true = queued). When false the payload was NOT queued and the
+# caller must use its CLI path; network_netconf_prevalidate_reason says why.
+# Validation (only when network_netconf_batch_prevalidate is true):
+#   1. schema: the YANG path was readable on the device (network_netconf_supported, from netconf_features.yml)
+#   2. trial edit: the exact payload is edit-config'd into the candidate datastore with check_mode, which
+#      discards it afterwards (needs :candidate; without it only step 1 runs)
+- name: Reset batch queue result
+  ansible.builtin.set_fact:
+    network_netconf_batch_queued: false
+    network_netconf_prevalidate_reason: ""
+
+- name: Pre-validate payload
+  when: network_netconf_batch_prevalidate | default(false) | bool
+  block:
+    - name: Schema check
+      ansible.builtin.set_fact:
+        network_netconf_prevalidate_reason: >-
+          {{ 'the device does not support the ' ~ nb_feature ~ ' YANG path'
+             if not ((network_netconf_supported | default({})).get(nb_feature, true)) else '' }}
+
+    - name: Trial edit in the candidate datastore (discarded)
+      when:
+        - network_netconf_prevalidate_reason == ''
+        - network_netconf_candidate | default(false) | bool
+      block:
+        - name: Trial edit-config (check mode)
+          ansible.netcommon.netconf_config:
+            content: "{{ nb_xml }}"
+            datastore: candidate
+          check_mode: true
+          no_log: "{{ nb_secret | default(false) | bool }}"
+          vars:
+            ansible_connection: ansible.netcommon.netconf
+            ansible_host_key_checking: "{{ network_netconf_host_key_checking }}"
+            ansible_network_os: default
+            ansible_port: "{{ network_netconf_port }}"
+      rescue:
+        # A lock held by someone else says nothing about the payload: trust the schema check and queue it
+        - name: Trial edit rejected
+          ansible.builtin.set_fact:
+            network_netconf_prevalidate_reason: >-
+              {{ 'trial edit rejected: ' ~ (ansible_failed_result.msg | default('unknown') | truncate(300))
+                 if not (nb_secret | default(false) | bool) else 'trial edit rejected (details hidden, payload has secrets)' }}
+          when: ansible_failed_result.msg | default('') is not search('lock-denied|in-use|locked')
+
+- name: Not batched, using CLI
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: {{ nb_role }}/{{ nb_part }} not batched ({{ network_netconf_prevalidate_reason }}); using CLI"
+  when: network_netconf_prevalidate_reason != ''
+
+- name: Queue payload for the NETCONF batch
+  when: network_netconf_prevalidate_reason == ''
+  ansible.builtin.set_fact:
+    network_netconf_batch_payloads: >-
+      {{ network_netconf_batch_payloads | default([]) + [{'role': nb_role, 'part': nb_part, 'xml': nb_xml,
+         'cli_role': nb_cli_role | default(''), 'cli_tasks': nb_cli_tasks | default('')}] }}
+    network_netconf_batch_queued: true
+  no_log: "{{ nb_secret | default(false) | bool }}"

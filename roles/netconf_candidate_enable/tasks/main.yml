@@ -1,0 +1,66 @@
+---
+# Opt-in: enable the IOS-XE candidate datastore so batch pre-validation can do trial edits.
+# Runs only when BOTH network_netconf_batch_prevalidate and network_netconf_enable_candidate are true.
+# THIS CHANGES THE DEVICE: `netconf-yang feature candidate-datastore` makes NETCONF edits go to the candidate
+# datastore (+ commit) for every role from then on, and the NETCONF process restarts. It is not saved to
+# startup (use network_save_config / your usual save). Skipped under --check. Idempotent.
+# Run it right after network_facts, before any role that pushes.
+- name: Gather shared network facts
+  ansible.builtin.include_role:
+    name: network_facts
+    public: true
+  when:
+    - network_netconf_batch_prevalidate | default(false) | bool
+    - network_netconf_enable_candidate | default(false) | bool
+
+- name: Enable the candidate datastore
+  when:
+    - network_netconf_batch_prevalidate | default(false) | bool
+    - network_netconf_enable_candidate | default(false) | bool
+    - network_transport | default('cli') == 'netconf'
+    - network_platform | default('') == 'ios'
+  block:
+    - name: Candidate datastore already on
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: candidate datastore already enabled"
+      when: network_netconf_candidate | default(false) | bool
+
+    - name: Candidate datastore is off (check mode, not changing the device)
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: candidate datastore is off; would run 'netconf-yang feature candidate-datastore'"
+      when:
+        - not (network_netconf_candidate | default(false) | bool)
+        - ansible_check_mode
+
+    - name: Turn it on
+      when:
+        - not (network_netconf_candidate | default(false) | bool)
+        - not ansible_check_mode
+      block:
+        - name: Enable netconf-yang candidate datastore (CLI)
+          cisco.ios.ios_config:
+            lines:
+              - netconf-yang feature candidate-datastore
+            save_when: never
+          register: netconf_candidate_enable_result
+
+        - name: Drop the stale connection (the NETCONF process restarts)
+          ansible.builtin.meta: reset_connection
+
+        - name: Wait for NETCONF to return advertising :candidate
+          ansible.builtin.include_role:
+            name: network_facts
+            tasks_from: netconf_capabilities.yml
+          vars:
+            nf_cap_wait: true
+
+        - name: Warn if the device still does not advertise :candidate
+          ansible.builtin.debug:
+            msg: >-
+              {{ inventory_hostname }}: WARNING 'netconf-yang feature candidate-datastore' was applied but the
+              device does not advertise :candidate; pre-validation will use the schema check only
+          when: not (network_netconf_candidate | bool)
+
+        - name: Report the device change
+          ansible.builtin.debug:
+            msg: "{{ inventory_hostname }}: enabled the NETCONF candidate datastore (running config changed, not saved to startup)"

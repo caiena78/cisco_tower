@@ -1,0 +1,38 @@
+---
+# Batch pre-validation facts (only when network_netconf_batch_prevalidate is true):
+#   network_netconf_candidate  - :candidate advertised (trial edits possible)
+#   network_netconf_supported  - {feature: bool}; false = the device rejected a read of that YANG path
+# A read with a filter on an unknown element fails (unknown-element), which is the schema check. It takes
+# no lock and opens no write session. Values are not checked here (the trial edit does that).
+- name: Check candidate datastore support
+  ansible.builtin.include_tasks: netconf_capabilities.yml
+
+- name: Probe YANG paths used by the roles
+  ansible.netcommon.netconf_get:
+    source: running
+    filter: "{{ item.value }}"
+    display: xml
+  loop: "{{ network_netconf_feature_filters[network_platform] | default({}) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: network_netconf_feature_probe
+  ignore_errors: true
+  changed_when: false
+  vars:
+    ansible_connection: ansible.netcommon.netconf
+    ansible_host_key_checking: "{{ network_netconf_host_key_checking }}"
+    ansible_network_os: default
+    ansible_port: "{{ network_netconf_port }}"
+
+- name: Record supported features
+  ansible.builtin.set_fact:
+    network_netconf_supported: >-
+      {{ dict(network_netconf_feature_probe.results | map(attribute='item.key')
+         | zip(network_netconf_feature_probe.results | map(attribute='failed') | map('ternary', false, true))) }}
+
+- name: NETCONF pre-validation summary
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: candidate={{ network_netconf_candidate }},
+      yang paths={{ network_netconf_supported }}
+      ({{ 'schema check + trial edit' if network_netconf_candidate else 'schema check only, no :candidate' }})
