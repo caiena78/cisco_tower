@@ -35,7 +35,7 @@ Requests use `no_log`. TLS verification follows `netbox_validate_certs` (on if u
 | `netbox_network_os_overwrite` | `true` | `false` keeps an `ansible_network_os` that is already set |
 | `netbox_network_os_on_unmapped` | `fail` | device missing / no platform / slug not in map: `fail`, `skip`, or `default` |
 | `netbox_network_os_default` | `""` | value used with `on_unmapped: default` |
-| `netbox_network_os_device_name` | `inventory_hostname` | NetBox device name to look up |
+| `netbox_network_os_device_name` | `inventory_hostname` | NetBox device name to look up. The inventory's `netbox_id` is used instead when it is set and this is not overridden |
 | `netbox_network_os_debug` | `false` | print slug -> value per host |
 
 ## Notes
